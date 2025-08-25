@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Painel do Atendente</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #34495e;
+            color: #ecf0f1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            flex-direction: column;
+            padding: 10px;
+        }
+        .container {
+            background-color: #2c3e50;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+            width: 100%;
+            max-width: 500px;
+            text-align: center;
+        }
+        h1 { font-size: 1.8em; margin-bottom: 15px; }
+        .guiche-selector { margin-bottom: 15px; }
+        .guiche-selector label { display: block; margin-bottom: 8px; font-size: 1.1em; font-weight: bold; }
+        .guiche-selector select {
+            width: 100%; /* Ajuste principal aqui */
+            padding: 12px;
+            font-size: 1em;
+            border-radius: 8px;
+            border: none;
+            background-color: #3f5872;
+            color: #ecf0f1;
+            appearance: none; /* remove o estilo nativo do navegador */
+            text-align: center;
+            text-align-last: center; /* centraliza o texto no dropdown */
+        }
+        .action-buttons { margin-bottom: 20px; }
+        .btn-call {
+            background-color: #2ecc71;
+            color: white;
+            padding: 12px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1.2em;
+            cursor: pointer;
+            width: 100%;
+        }
+        .btn-call:hover { background-color: #27ae60; }
+        .btn-call:disabled { background-color: #556b82; cursor: not-allowed; }
+        .queue-list-container h2 {
+            font-size: 1.4em;
+            margin-bottom: 8px;
+            text-align: left;
+        }
+        .queue-list { list-style: none; padding: 0; margin: 0; max-height: 250px; overflow-y: auto; }
+        .queue-item {
+            background-color: #34495e;
+            border: 1px solid #4a6c8e;
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 8px;
+            font-size: 1em;
+            display: flex;
+            justify-content: space-between;
+            transition: transform 0.2s;
+        }
+        /* Efeito de destaque mais suave */
+        .highlight {
+            background-color: #f1c40f;
+            color: #2c3e50;
+            font-weight: bold;
+            transform: scale(1.02); /* Efeito de escala suave */
+            animation: highlightFade 1s infinite alternate;
+            border: 2px solid #e67e22;
+        }
+        /* Nova animação mais sutil */
+        @keyframes highlightFade {
+            from { background-color: #f1c40f; }
+            to { background-color: #ffda79; }
+        }
+
+        .toast {
+            position: fixed;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: #2ecc71;
+            color: white;
+            padding: 12px 20px;
+            border-radius: 5px;
+            font-size: 1em;
+            box-shadow: 0px 4px 8px rgba(0,0,0,0.2);
+            display: none;
+            z-index: 9999;
+        }
+        .toast.error { background-color: #e74c3c; }
+
+        .spinner-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.4);
+            justify-content: center;
+            align-items: center;
+            z-index: 10000;
+        }
+        .spinner {
+            border: 6px solid #f3f3f3;
+            border-top: 6px solid #3498db;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+<div class="toast" id="toast"></div>
+<div class="spinner-overlay" id="spinner">
+    <div class="spinner"></div>
+</div>
+
+<div class="container">
+    <h1>Painel do Atendente</h1>
+    <div class="guiche-selector">
+        <label for="guiche">Selecione o Guichê:</label>
+        <select id="guiche">
+            <option value="Guichê 1">Guichê 1</option>
+            <option value="Guichê 2">Guichê 2</option>
+            <option value="Guichê 3">Guichê 3</option>
+        </select>
+    </div>
+
+    <div class="action-buttons">
+        <button class="btn-call" onclick="chamarProxima()">Chamar Próxima Ficha</button>
+    </div>
+
+    <div class="queue-list-container">
+        <h2>Fila de Espera</h2>
+        <ul class="queue-list" id="fila-lista"></ul>
+    </div>
+</div>
+
+<script>
+    const API_URL = 'https://script.google.com/macros/s/AKfycbwEvlJbszv9Q1qf0LKqmbLp4TltPhz71y3Z59Iulb_ePoH6NrH2btRnq3BrC_1KYml3/exec';
+
+    function showToast(message, type = "success") {
+        const toast = document.getElementById('toast');
+        toast.textContent = message;
+        toast.className = 'toast ' + (type === "error" ? "error" : "");
+        toast.style.display = 'block';
+        setTimeout(() => { toast.style.display = 'none'; }, 3000);
+    }
+
+    function carregarFila() {
+        fetch(API_URL + '?action=getFila')
+            .then(res => res.json())
+            .then(data => {
+                const filaContainer = document.getElementById('fila-lista');
+                filaContainer.innerHTML = '';
+                if (!data.fila || data.fila.length === 0) {
+                    filaContainer.innerHTML = '<li style="text-align:center;color:#7f8c8d;">Nenhuma ficha em espera.</li>';
+                } else {
+                    data.fila.forEach((item, index) => {
+                        const li = document.createElement('li');
+                        li.className = 'queue-item' + (index === 0 ? ' highlight' : '');
+                        li.innerHTML = `<span>FICHA: ${item.IDFicha}</span><span>SERVIÇO: ${item.Servico}</span>`;
+                        filaContainer.appendChild(li);
+                    });
+                }
+            })
+            .catch(err => console.error('Erro ao carregar fila:', err));
+    }
+
+    function chamarProxima() {
+        const guiche = document.getElementById('guiche').value;
+        const fila = document.querySelectorAll("#fila-lista .queue-item");
+        const spinner = document.getElementById('spinner');
+        const btnCall = document.querySelector('.btn-call');
+
+        if (fila.length === 0) {
+            showToast("⚠️ Nenhuma ficha disponível para chamar.", "error");
+            return;
+        }
+
+        spinner.style.display = 'flex';
+        btnCall.disabled = true;
+
+        const formData = new FormData();
+        formData.append('action', 'chamarProxima');
+        formData.append('guiche', guiche);
+
+        fetch(API_URL, { method: 'POST', body: formData })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    showToast('✅ Ficha chamada com sucesso!');
+                } else {
+                    showToast('⚠️ ' + (data.message || 'Ocorreu um erro.'), "error");
+                }
+            })
+            .catch(err => { 
+                console.error(err); 
+                showToast('❌ Erro ao tentar chamar a ficha.', "error"); 
+            })
+            .finally(() => {
+                spinner.style.display = 'none';
+                btnCall.disabled = false;
+                carregarFila();
+            });
+    }
+
+    carregarFila();
+    setInterval(carregarFila, 5000);
+</script>
+</body>
+</html>
